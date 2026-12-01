@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Now Playing</title>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@450&display=swap');
+
+    :root {
+        --pill-width: 320px;
+        --scroll-speed: 40;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+    }
+
+    .pill {
+        display: flex;
+        align-items: center;
+        gap: 0.6em;
+        width: var(--pill-width);
+        padding: 0.55em 1em;
+        border-radius: 999px;
+        background: linear-gradient(180deg, rgb(233, 202, 148) 0%, rgb(199, 168, 122) 100%);
+        border: 0.1em solid rgba(255, 255, 255, 0.08);
+        box-shadow:
+            0 0.15em 0.4em rgba(0, 0, 0, 0.35),
+            inset 0 0.05em 0 rgba(255, 255, 255, 0.06);
+        font-family: 'Crimson Pro', Georgia, serif;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    .pill.visible { opacity: 1; }
+
+    .note-icon { flex: 0 0 auto; width: 1.3em; height: 1.3em; }
+    .note-icon svg { display: block; width: 100%; height: 100%; fill: rgb(30, 31, 37); }
+
+    .viewport {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        display: flex;
+        justify-content: center;
+    }
+    .viewport.scrolls {
+        justify-content: flex-start;
+        -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 1.2em, #000 calc(100% - 1.2em), transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0, #000 1.2em, #000 calc(100% - 1.2em), transparent 100%);
+    }
+
+    .track {
+        display: flex;
+        width: max-content;
+        white-space: nowrap;
+    }
+    .track.scrolling {
+        will-change: transform;
+        animation: marquee linear infinite;
+    }
+
+    .label {
+        display: inline-flex;
+        font-size: 1.1em;
+        font-weight: 450;
+        color: rgba(35, 33, 30, 0.92);
+    }
+    .label.copy { display: none; }
+    .scrolling .label.copy { display: inline-flex; }
+    .scrolling .label { padding-right: 2.5em; }
+
+    .sep { color: rgba(30, 31, 37, 0.65); padding: 0 0.4em; }
+
+    @keyframes marquee {
+        from { transform: translateX(0); }
+        to   { transform: translateX(-50%); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .track.scrolling { animation: none; }
+    }
+</style>
+</head>
+<body>
+    <div class="pill" id="pill">
+        <div class="note-icon">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
+            </svg>
+        </div>
+        <div class="viewport" id="viewport">
+            <div class="track" id="track">
+                <span class="label" id="label"></span>
+                <span class="label copy" id="copy" aria-hidden="true"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const pill = document.getElementById('pill');
+        const viewport = document.getElementById('viewport');
+        const track = document.getElementById('track');
+        const label = document.getElementById('label');
+        const copy = document.getElementById('copy');
+
+        const SPEED = Number(getComputedStyle(document.documentElement)
+            .getPropertyValue('--scroll-speed')) || 40;
+
+        const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
+
+        let currentKey = '';
+
+        function fillLabel(el, title, artist) {
+            const t = document.createElement('span');
+            t.textContent = title;
+            const sep = document.createElement('span');
+            sep.className = 'sep';
+            sep.textContent = '-';
+            const a = document.createElement('span');
+            a.textContent = artist;
+            el.replaceChildren(t, sep, a);
+        }
+
+        function layout() {
+            track.classList.remove('scrolling');
+            viewport.classList.remove('scrolls');
+            track.style.animationDuration = '';
+
+            const textWidth = label.getBoundingClientRect().width;
+            if (textWidth > viewport.clientWidth) {
+                track.classList.add('scrolling');
+                viewport.classList.add('scrolls');
+                const loopWidth = label.getBoundingClientRect().width;
+                track.style.animationDuration = (loopWidth / SPEED) + 's';
+            }
+        }
+
+        function render(data) {
+            if (!data || !data.title) return;
+            const artist = data.artist || 'Artiste inconnu';
+            const key = data.title + '\u0000' + artist;
+            if (key === currentKey) return;
+            currentKey = key;
+
+            fillLabel(label, data.title, artist);
+            fillLabel(copy, data.title, artist);
+            pill.classList.add('visible');
+            fontsReady.then(layout);
+        }
+        const source = new EventSource('/api/stream');
+        source.addEventListener('track', (e) => {
+            try { render(JSON.parse(e.data)); } catch (err) { console.error(err); }
+        });
+    </script>
+</body>
+</html>
